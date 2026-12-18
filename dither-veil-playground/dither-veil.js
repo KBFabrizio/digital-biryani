@@ -203,6 +203,7 @@ uniform float uSoftness;
 uniform float uStrength;
 uniform float uFade;
 uniform float uHold;
+uniform float uCap;
 
 in vec2 vUv;
 out vec4 fragColor;
@@ -219,6 +220,7 @@ void main() {
   float band = max(uRadius * uSoftness, 1.0) * uHold;
   float d = strokeDistance(p, uFrom, uTo);
   trail = max(trail, clamp((uRadius - d) / band, 0.0, 1.0) * uStrength);
+  trail = min(trail, uCap);
   fragColor = vec4(trail, 0.0, 0.0, 1.0);
 }
 `;
@@ -364,9 +366,15 @@ const DEFAULTS = {
   reverse: false,
   wander: false,
   clickBurst: true,
-  // Playground addition: milliseconds of pointer stillness before the reveal fades out. 0 keeps the React Bits behavior.
-  idleFade: 0
+  // Playground additions. idleFade turns on the fade for a still pointer (false keeps the React Bits behavior),
+  // idleDelay is how many ms the pointer must stay still first, and idleFadeTime is how many seconds the fade takes.
+  idleFade: false,
+  idleDelay: 800,
+  idleFadeTime: 0.3
 };
+
+// Pointer events arrive about once a frame, so gaps shorter than this still count as moving.
+const IDLE_MIN_MS = 60;
 function createDitherVeil(container, options = {}) {
   const { src, ...rest } = options;
   const settingsRef = { current: { ...DEFAULTS, ...rest } };
@@ -416,7 +424,8 @@ function createDitherVeil(container, options = {}) {
     uSoftness: { value: 0.5 },
     uStrength: { value: 0 },
     uFade: { value: 1 },
-    uHold: { value: HOLD }
+    uHold: { value: HOLD },
+    uCap: { value: 1 }
   };
   const viewUniforms = {
     tImage: { value: imageTexture },
@@ -560,8 +569,8 @@ function createDitherVeil(container, options = {}) {
     const dt = Math.min(0.05, Math.max(0, (now - last) / 1e3));
     last = now;
     const wanderOn = s.wander && !reducedMotion;
-    // Playground addition: a pointer that hasn't moved for idleFade ms counts as gone, so the halo fades out.
-    pointer.idle = pointer.inside && s.idleFade > 0 && now - pointer.movedAt > s.idleFade;
+    // Playground addition: a pointer that stays still past idleDelay counts as gone, and the whole trail fades out.
+    pointer.idle = pointer.inside && s.idleFade && now - pointer.movedAt > Math.max(IDLE_MIN_MS, s.idleDelay);
     const active = pointer.inside && !pointer.idle;
     let targetX = pointer.x;
     let targetY = pointer.y;
@@ -605,8 +614,17 @@ function createDitherVeil(container, options = {}) {
     maskUniforms.uTo.value = [brush.x, brush.y];
     maskUniforms.uRadius.value = s.revealRadius * (0.45 + 0.55 * presence);
     maskUniforms.uSoftness.value = s.softness;
-    maskUniforms.uStrength.value = presence;
+    const fading = pointer.idle && !wanderOn;
+    maskUniforms.uStrength.value = fading ? 0 : presence;
     maskUniforms.uFade.value = Math.max(fade, minFade);
+    maskUniforms.uCap.value = 1;
+    if (fading) {
+      // The view multiplies the mask by HOLD, so capping the mask at 1 / HOLD skips the plateau where the reveal
+      // looks frozen, and the fade then clears the head and the tail together over idleFadeTime.
+      maskUniforms.uCap.value = 1 / HOLD;
+      const idleFade = s.idleFadeTime > 0 ? dt / (HOLD * s.idleFadeTime) : 1;
+      maskUniforms.uFade.value = Math.max(maskUniforms.uFade.value, idleFade);
+    }
     viewUniforms.uBurstWidth.value = Math.max(60, s.revealRadius * 0.9);
     renderer.render({ scene: maskMesh, target: masks[1] });
     masks.reverse();
