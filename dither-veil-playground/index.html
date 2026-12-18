@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Dither Veil playground</title>
-<meta name="claude:search" content="An interactive playground for the Dither Veil effect, a WebGL shader that dithers a photo into ink and paper dots and reveals the full-color image under the pointer, or in the reverse mode starts in full color and dithers under the pointer. A person moves the pointer over the stage, clicks to send a color ripple, and tunes the pattern, palette, pixel size, colors, reveal trail and idle fade with sliders, built-in presets and presets they save. It looks like a dark stage beside a settings panel and copies the matching React props as JSX.">
+<meta name="claude:search" content="An interactive playground for the Dither Veil effect, a WebGL shader that dithers a photo into ink and paper dots and reveals the full-color image under the pointer, or in the reverse mode starts in full color and dithers under the pointer. A person moves the pointer over the stage, clicks to send a color ripple, and tunes the pattern, palette, pixel size, colors, reveal trail and idle fade with sliders, built-in presets and presets they save along with their own image. It looks like a dark stage beside a settings panel and copies the matching React props as JSX.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
@@ -48,7 +48,11 @@ aside{display:flex;flex-direction:column;background:var(--panel);border-inline-s
 .chip-group .x{min-height:34px;width:34px;border:0;border-inline-start:1px solid var(--line);background:transparent;color:var(--soft);cursor:pointer;font-size:16px}
 .chip-group .x:hover{color:var(--ink)}
 .chip.save{border-style:dashed;color:var(--accent-ink)}
-.save-row{width:100%;display:flex;gap:6px;margin-top:2px}
+.save-row{width:100%;display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}
+.check{width:100%;display:flex;align-items:center;gap:8px;min-height:36px;font-size:13px;cursor:pointer}
+.check input{width:18px;height:18px;accent-color:var(--accent)}
+.chip .thumb{width:22px;height:22px;border-radius:50%;object-fit:cover;margin-inline:-6px 6px;vertical-align:middle}
+.chip-group .chip{display:inline-flex;align-items:center}
 .save-row[hidden]{display:none}
 .save-row input{flex:1;min-height:40px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font-size:16px}
 .saved-note{width:100%;margin:2px 0 0;color:var(--soft);font-size:13px}
@@ -129,6 +133,7 @@ section h2{margin-bottom:10px}
         <input id="preset-name" maxlength="40" placeholder="Preset name" autocomplete="off" required>
         <button class="chip" type="submit">Save</button>
         <button class="chip" id="save-cancel" type="button">Cancel</button>
+        <label class="check"><input type="checkbox" id="preset-image" checked> Save the image on the stage with the preset</label>
       </form>
       <p class="saved-note" id="save-status" role="status"></p>
     </div>
@@ -224,13 +229,42 @@ import { createDitherVeil, DEFAULTS as STOCK } from './dither-veil.js';
     <div class="code"><pre id="code"></pre><button class="btn" id="copy" type="button">Copy</button></div>
     <p class="small">The snippet lists only the props you've changed from the defaults. The React Bits CLI adds the component with <code>npx shadcn@latest add https://reactbits.dev/r/DitherVeil-TS-CSS</code>, and the component needs the <code>ogl</code> package. The <code>idleFade</code>, <code>idleDelay</code> and <code>idleFadeTime</code> props come from this playground's version of the component, and the React Bits version doesn't have them.</p></section>`;
 
-  // Saved presets live in this browser's localStorage as [{ name, settings }].
+  // Saved presets live in this browser's localStorage as [{ name, settings, image }]. A sample image is stored by
+  // file name, and an uploaded image's file goes to IndexedDB, because localStorage is too small for photos.
+  const idb = (mode, run) => new Promise((resolve, reject) => {
+    const open = indexedDB.open('dither-veil-playground', 1);
+    open.onupgradeneeded = () => open.result.createObjectStore('images');
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const tx = open.result.transaction('images', mode);
+      const req = run(tx.objectStore('images'));
+      tx.oncomplete = () => resolve(req.result);
+      tx.onerror = () => reject(tx.error);
+    };
+  });
+  const putImage = (id, value) => idb('readwrite', st => st.put(value, id));
+  const getImage = id => idb('readonly', st => st.get(id));
+  const dropImage = id => idb('readwrite', st => st.delete(id)).catch(() => {});
+  const thumbs = {};
+  const thumbFor = async image => {
+    if (image.kind === 'sample') return './' + image.file;
+    if (!thumbs[image.id]) {
+      const saved = await getImage(image.id).catch(() => null);
+      if (!saved) return null;
+      thumbs[image.id] = URL.createObjectURL(saved.blob);
+    }
+    return thumbs[image.id];
+  };
   let custom = [];
   try { custom = JSON.parse(localStorage.getItem(PRESET_STORE) || '[]').filter(c => c && c.name && c.settings).map(c => ({ ...c, settings: migrate(c.settings) })); } catch {}
   const storePresets = () => { try { localStorage.setItem(PRESET_STORE, JSON.stringify(custom)); } catch {} };
   const renderPresets = () => {
     $('presets').innerHTML = PRESETS.map(([name], i) => `<button class="chip" type="button" data-p="${i}" aria-pressed="false">${name}</button>`).join('')
-      + custom.map((c, i) => `<span class="chip-group"><button class="chip" type="button" data-c="${i}" aria-pressed="false">${esc(c.name)}</button><button class="x" type="button" data-x="${i}" aria-label="Delete the ${esc(c.name)} preset" title="Delete the preset">&times;</button></span>`).join('');
+      + custom.map((c, i) => `<span class="chip-group"><button class="chip" type="button" data-c="${i}" aria-pressed="false">${c.image ? `<img class="thumb" alt="" data-t="${i}">` : ''}${esc(c.name)}</button><button class="x" type="button" data-x="${i}" aria-label="Delete the ${esc(c.name)} preset" title="Delete the preset">&times;</button></span>`).join('');
+    custom.forEach((c, i) => c.image && thumbFor(c.image).then(url => {
+      const img = document.querySelector(`[data-t="${i}"]`);
+      if (img && url) img.src = url;
+    }));
   };
   renderPresets();
 
@@ -295,7 +329,8 @@ import { createDitherVeil, DEFAULTS as STOCK } from './dither-veil.js';
   $('presets').addEventListener('click', e => {
     const x = e.target.closest('[data-x]');
     if (x) {
-      custom.splice(Number(x.dataset.x), 1);
+      const [gone] = custom.splice(Number(x.dataset.x), 1);
+      if (gone?.image?.kind === 'upload') dropImage(gone.image.id);
       storePresets();
       renderPresets();
       markPreset();
@@ -303,7 +338,9 @@ import { createDitherVeil, DEFAULTS as STOCK } from './dither-veil.js';
     }
     const b = e.target.closest('[data-p],[data-c]');
     if (!b) return;
-    update({ ...DEFAULTS, ...(b.dataset.p ? PRESETS[b.dataset.p][1] : custom[b.dataset.c].settings) });
+    const preset = b.dataset.c ? custom[b.dataset.c] : null;
+    update({ ...DEFAULTS, ...(preset ? preset.settings : PRESETS[b.dataset.p][1]) });
+    if (preset?.image) useSaved(preset);
     veil?.restartIntro();
   });
   const showSave = open => {
@@ -314,18 +351,33 @@ import { createDitherVeil, DEFAULTS as STOCK } from './dither-veil.js';
   };
   $('save-open').addEventListener('click', () => showSave(true));
   $('save-cancel').addEventListener('click', () => showSave(false));
-  $('save-form').addEventListener('submit', e => {
+  $('save-form').addEventListener('submit', async e => {
     e.preventDefault();
     const name = $('preset-name').value.trim();
     if (!name) return;
     const at = custom.findIndex(c => c.name.toLowerCase() === name.toLowerCase());
     const entry = { name, settings: { ...settings } };
+    if ($('preset-image').checked) {
+      if (current.kind === 'sample') entry.image = { kind: 'sample', file: current.file };
+      else {
+        const id = 'img-' + Date.now();
+        try {
+          await putImage(id, { blob: current.blob, name: current.name });
+          entry.image = { kind: 'upload', id, name: current.name };
+        } catch {
+          $('save-status').textContent = "The browser couldn't store the image, so the playground saved the preset without it.";
+        }
+      }
+    }
+    const old = at >= 0 ? custom[at].image : null;
+    if (old?.kind === 'upload' && old.id !== entry.image?.id) dropImage(old.id);
     if (at >= 0) custom[at] = entry; else custom.push(entry);
     storePresets();
     renderPresets();
     markPreset();
     showSave(false);
-    $('save-status').textContent = at >= 0 ? `The ${name} preset now holds the current settings.` : `The playground saved the ${name} preset in this browser.`;
+    const what = entry.image ? 'settings and image' : 'settings';
+    if (!$('preset-image').checked || entry.image) $('save-status').textContent = at >= 0 ? `The ${name} preset now holds the current ${what}.` : `The playground saved the ${name} preset with the current ${what} in this browser.`;
   });
   $('reset').addEventListener('click', () => { update({ ...DEFAULTS }); veil?.restartIntro(); });
   $('replay').addEventListener('click', () => veil?.restartIntro());
@@ -340,6 +392,8 @@ import { createDitherVeil, DEFAULTS as STOCK } from './dither-veil.js';
   $('samples').innerHTML = SAMPLES.map(([f, l]) => `<button class="btn" type="button" data-s="${f}" aria-pressed="false">${l}</button>`).join('');
   const markSample = f => document.querySelectorAll('[data-s]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.s === f)));
   let objectUrl = null;
+  // current describes the image on the stage, so a saved preset can keep it.
+  let current = { kind: 'sample', file: SAMPLES[0][0] };
   const swapUrl = url => {
     if (objectUrl) URL.revokeObjectURL(objectUrl);
     objectUrl = url.startsWith('blob:') ? url : null;
@@ -347,15 +401,26 @@ import { createDitherVeil, DEFAULTS as STOCK } from './dither-veil.js';
   };
   const useFile = file => {
     if (!file || !file.type.startsWith('image/')) return;
+    current = { kind: 'upload', blob: file, name: file.name };
     swapUrl(URL.createObjectURL(file));
     markSample(null);
     $('note').textContent = `The stage shows ${file.name}.`;
   };
   const useSample = async f => {
+    current = { kind: 'sample', file: f };
     markSample(f);
     $('note').textContent = 'You can also drop an image onto the stage.';
     try { swapUrl(URL.createObjectURL(await (await fetch('./' + f)).blob())); }
     catch { swapUrl('./' + f); }
+  };
+  const useSaved = async preset => {
+    if (preset.image.kind === 'sample') return useSample(preset.image.file);
+    const saved = await getImage(preset.image.id).catch(() => null);
+    if (!saved) { $('save-status').textContent = `The browser no longer has the image for the ${preset.name} preset.`; return; }
+    current = { kind: 'upload', blob: saved.blob, name: saved.name };
+    swapUrl(URL.createObjectURL(saved.blob));
+    markSample(null);
+    $('note').textContent = `The stage shows ${saved.name}.`;
   };
   $('samples').addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (b) useSample(b.dataset.s); });
   $('file').addEventListener('change', e => useFile(e.target.files[0]));
