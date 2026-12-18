@@ -118,7 +118,7 @@ section h2{margin-bottom:10px}
       <span class="samples" id="samples" role="group" aria-label="Sample photos"></span>
       <button class="btn" id="replay" type="button">Replay the intro</button>
       <span class="note" id="note">You can also drop an image onto the stage.</span>
-      <p class="credit">The sample photos come from the scikit-image library: the cat and coffee photos are CC0 by Stefan van der Walt and Rachel Michetti, and the astronaut photo is a NASA public-domain image.</p>
+      <p class="credit">The coffee, cat and astronaut photos come from the scikit-image library: the cat and coffee photos are CC0 by Stefan van der Walt and Rachel Michetti, and the astronaut photo is a NASA public-domain image.</p>
     </div>
   </main>
 
@@ -388,7 +388,7 @@ import { createDitherVeil, DEFAULTS as STOCK } from './dither-veil.js';
   });
 
   // Images: the sample photos ship beside the page, and uploads become blob URLs.
-  const SAMPLES = [['coffee.png', 'Coffee'], ['chelsea.png', 'Cat'], ['astronaut.png', 'Astronaut']];
+  const SAMPLES = [['coffee.png', 'Coffee'], ['chelsea.png', 'Cat'], ['astronaut.png', 'Astronaut'], ['laptop.webp', 'Laptop']];
   $('samples').innerHTML = SAMPLES.map(([f, l]) => `<button class="btn" type="button" data-s="${f}" aria-pressed="false">${l}</button>`).join('');
   const markSample = f => document.querySelectorAll('[data-s]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.s === f)));
   let objectUrl = null;
