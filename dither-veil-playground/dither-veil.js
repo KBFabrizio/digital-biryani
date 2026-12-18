@@ -1,3 +1,7 @@
+// Dither Veil, ported from the React Bits component (https://reactbits.dev/animations/dither-veil)
+// to a framework-free ES module, with an idle fade added (idleFade, idleDelay, idleFadeTime).
+// src/experiments/dither-veil/dither-veil.js is the same file with a different source for ogl, so a change to the effect
+// belongs in both copies.
 import { Renderer, Program, Mesh, Triangle, Texture, RenderTarget } from "https://cdn.jsdelivr.net/npm/ogl@1.0.11/+esm";
 const ORDERED = { bayer: 0, noise: 1, lines: 2 };
 const KERNELS = {

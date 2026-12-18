@@ -58,14 +58,30 @@ export function wheelDeltaInPixels(event: Pick<WheelEvent, "deltaY" | "deltaMode
   return event.deltaY;
 }
 
+/** Scroll positions this close to an end count as at that end, in px. */
+const END_TOLERANCE = 0.5;
+
+/**
+ * Returns true when a wheel move should scroll the page instead of the text: the spring has
+ * stopped, the text already sits at its start or end, and the wheel pushes past that end.
+ */
+export function passesToPage(scrollTop: number, maxScroll: number, deltaY: number, springActive: boolean): boolean {
+  if (springActive) return false;
+  if (deltaY < 0) return scrollTop <= END_TOLERANCE;
+  if (deltaY > 0) return scrollTop >= maxScroll - END_TOLERANCE;
+  return false;
+}
+
 export interface SmoothScrollOptions {
   /** Element that receives wheel events. Defaults to the scroller. */
   wheelTarget?: HTMLElement;
   /** Runs after each frame of the spring sets the scroll position, before the browser paints. */
   onFrame?: () => void;
+  /** Lets the wheel scroll the page once the text reaches its start or end. */
+  handOffAtEnds?: boolean;
 }
 
-export function createSmoothScroll(scroller: HTMLElement, { wheelTarget = scroller, onFrame }: SmoothScrollOptions = {}) {
+export function createSmoothScroll(scroller: HTMLElement, { wheelTarget = scroller, onFrame, handOffAtEnds = false }: SmoothScrollOptions = {}) {
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   let spring: SpringState | null = null;
   let target = 0;
@@ -98,6 +114,7 @@ export function createSmoothScroll(scroller: HTMLElement, { wheelTarget = scroll
     // Pinch zoom, horizontal swipes and reduced motion keep the browser's own behavior.
     if (reducedMotion.matches || event.ctrlKey) return;
     if (Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
+    if (handOffAtEnds && passesToPage(scroller.scrollTop, maxScroll(), event.deltaY, spring !== null)) return;
     event.preventDefault();
     const now = performance.now();
     omega = now - lastWheel < STREAM_GAP ? SPRING_STREAM : SPRING_NOTCH;

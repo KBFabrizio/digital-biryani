@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SPRING_NOTCH, SPRING_STREAM, stepSpring, wheelDeltaInPixels, type SpringState } from "./smooth-scroll";
+import { SPRING_NOTCH, SPRING_STREAM, passesToPage, stepSpring, wheelDeltaInPixels, type SpringState } from "./smooth-scroll";
 
 function run(omega: number, target: number, seconds: number, fps = 60) {
   let state: SpringState | null = { pos: 0, vel: 0 };
@@ -61,5 +61,28 @@ describe("wheelDeltaInPixels", () => {
 
   it("converts page deltas to the scroller height", () => {
     expect(wheelDeltaInPixels({ deltaY: -1, deltaMode: 2 }, 800)).toBe(-800);
+  });
+});
+
+describe("passesToPage", () => {
+  it("passes the wheel to the page when the text is at its end and the wheel pushes down", () => {
+    expect(passesToPage(900, 900, 40, false)).toBe(true);
+  });
+
+  it("passes the wheel to the page when the text is at its start and the wheel pushes up", () => {
+    expect(passesToPage(0, 900, -40, false)).toBe(true);
+  });
+
+  it("keeps the wheel on the text when the wheel moves away from the end the text sits at", () => {
+    expect(passesToPage(900, 900, -40, false)).toBe(false);
+    expect(passesToPage(0, 900, 40, false)).toBe(false);
+  });
+
+  it("keeps the wheel on the text in the middle of the article", () => {
+    expect(passesToPage(450, 900, 40, false)).toBe(false);
+  });
+
+  it("keeps the wheel on the text while the spring is still moving", () => {
+    expect(passesToPage(900, 900, 40, true)).toBe(false);
   });
 });

@@ -2,6 +2,8 @@ import "./styles.css";
 import { FRAME_HEIGHT, REFERENCE_WIDTH, createFigureWrap } from "./figure-wrap";
 import { initShare } from "./share";
 import { createSmoothScroll } from "./smooth-scroll";
+import { initSections } from "./sections";
+import { mountDitherVeil } from "./experiments/dither-veil";
 
 function byId(id: string): HTMLElement {
   const element = document.getElementById(id);
@@ -46,6 +48,11 @@ document.fonts?.ready.then(wrap.update);
 wrap.update();
 
 // The spring updates the layout in the same frame that it moves the text.
-createSmoothScroll(scroller, { wheelTarget: stage, onFrame: wrap.update });
+// At BEGIN and END the wheel passes to the page, so the viewer can scroll on to the next experiment.
+createSmoothScroll(scroller, { wheelTarget: stage, onFrame: wrap.update, handOffAtEnds: true });
 
 initShare(meta);
+
+mountDitherVeil(byId("veil"));
+
+initSections([...document.querySelectorAll<HTMLElement>(".experiment")], byId("site-nav"));
