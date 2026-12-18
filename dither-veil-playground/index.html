@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dither Veil playground</title>
+<meta name="claude:search" content="An interactive playground for the Dither Veil effect, a WebGL shader that dithers a photo into ink and paper dots and reveals the full-color image under the pointer. A person moves the pointer over the stage, clicks to send a color ripple, and tunes the pattern, palette, pixel size, colors and reveal trail with sliders and presets. It looks like a dark stage beside a settings panel and copies the matching React props as JSX.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f1ea,#120f17);--panel:light-dark(#fffdf8,#1b1722);--ink:light-dark(#120f17,#f4f1ea);--soft:light-dark(#5d5866,#a9a3b3);--line:light-dark(#ddd6c8,#2d2836);--accent:#a78bfa;--accent-ink:light-dark(#5b32c9,#c4b0ff);--stage:#120f17}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Space Grotesk",Inter,sans-serif;margin:0;line-height:1.05}
+h1{font-size:clamp(26px,3.2vw,36px);font-weight:700}
+h2{font-size:15px;font-weight:700}
+button,select,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+.app{display:grid;grid-template-columns:minmax(0,1fr) 380px;height:100vh}
+.stage-wrap{position:relative;display:flex;flex-direction:column;background:var(--stage);color:#f4f1ea}
+.stage-head{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:end;justify-content:space-between;padding:20px 24px 14px}
+.stage-head p{margin:6px 0 0;color:#b9b3c2;max-width:60ch;font-size:14px}
+.stage{position:relative;flex:1;min-height:360px;margin:0 24px;border-radius:10px;overflow:hidden;background:var(--stage);touch-action:pan-y}
+.stage.drag::after{content:"Drop the image to dither it";position:absolute;inset:0;display:grid;place-items:center;background:rgb(18 15 23/.8);border:2px dashed var(--accent);border-radius:10px;font:600 18px "Space Grotesk",sans-serif}
+.stage-foot{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:14px 24px 20px}
+.stage-foot .note{color:#b9b3c2;font-size:13px;margin-inline-start:auto}
+.dither-veil{position:absolute;inset:0;overflow:hidden}
+.error{position:absolute;inset:0;display:grid;place-items:center;padding:24px;text-align:center;color:#f4f1ea}
+
+.btn{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 14px;border-radius:8px;border:1px solid #3a3444;background:#1f1a27;color:#f4f1ea;cursor:pointer;font-weight:500;font-size:14px}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#120f17}
+.btn input{display:none}
+.samples{display:contents}
+.btn[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
+.credit{width:100%;color:#8f889a;font-size:13px;margin:0}
+
+aside{display:flex;flex-direction:column;background:var(--panel);border-inline-start:1px solid var(--line);overflow:hidden}
+.panel-scroll{overflow-y:auto;flex:1;padding:8px 20px 24px}
+.presets{display:flex;flex-wrap:wrap;gap:6px;padding:18px 20px 14px;border-bottom:1px solid var(--line)}
+.presets h2{width:100%;margin-bottom:4px}
+.chip{min-height:34px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:transparent;cursor:pointer;font-size:13px}
+.chip:hover{border-color:var(--accent)}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+
+section{padding:16px 0;border-bottom:1px solid var(--line)}
+section:last-child{border-bottom:0}
+section h2{margin-bottom:10px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:center;padding:7px 0}
+.row label{font-weight:500;font-size:14px}
+.row .val{font-variant-numeric:tabular-nums;color:var(--soft);font-size:13px}
+.row input[type=range]{grid-column:1/-1;width:100%;accent-color:var(--accent);height:24px;margin:0}
+.row .hint{grid-column:1/-1;color:var(--soft);font-size:13px;line-height:1.4}
+.row select{min-height:36px;padding:0 8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);font-size:14px}
+.row input[type=color]{width:44px;height:32px;padding:2px;border:1px solid var(--line);border-radius:6px;background:var(--bg);cursor:pointer}
+.switch{position:relative;width:44px;height:26px;appearance:none;border-radius:999px;background:var(--line);cursor:pointer;transition:background .15s}
+.switch::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:transform .15s}
+.switch:checked{background:var(--accent)}
+.switch:checked::after{transform:translateX(18px)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{min-height:34px;padding:0 12px;border:0;background:transparent;cursor:pointer;font-size:13px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+
+.code{position:relative;margin-top:4px}
+.code pre{margin:0;padding:14px;border-radius:8px;background:#120f17;color:#e9e4f2;font:12.5px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;overflow-x:auto;white-space:pre}
+.code .btn{position:absolute;top:8px;right:8px;min-height:32px;font-size:12px}
+.small{color:var(--soft);font-size:13px;margin:8px 0 0}
+.small code{overflow-wrap:anywhere}
+.panel-foot{display:flex;gap:8px;padding:12px 20px;border-top:1px solid var(--line)}
+.panel-foot .btn{background:transparent;color:var(--ink);border-color:var(--line)}
+
+@media (max-width:900px){
+  .app{grid-template-columns:1fr;height:auto}
+  .stage{flex:none;height:62vh;margin:0 16px}
+  .stage-head,.stage-foot{padding-inline:16px}
+  aside{border-inline-start:0;border-top:1px solid var(--line);overflow:visible}
+  .panel-scroll{overflow:visible}
+}
+@media (prefers-reduced-motion:reduce){.switch,.switch::after{transition:none}}
+</style>
+</head>
+<body>
+<div class="app">
+  <main class="stage-wrap">
+    <div class="stage-head">
+      <div>
+        <h1>Dither Veil playground</h1>
+        <p>Move the pointer over the photo to reveal it in full color, and click to send a ripple across it. The settings panel changes every prop the React Bits component offers.</p>
+      </div>
+    </div>
+    <div class="stage" id="stage" aria-label="Dithered photo. Move the pointer over it to reveal the original."></div>
+    <div class="stage-foot">
+      <label class="btn primary" for="file">Upload an image<input type="file" id="file" accept="image/png,image/jpeg,image/webp,image/gif"></label>
+      <span class="samples" id="samples" role="group" aria-label="Sample photos"></span>
+      <button class="btn" id="replay" type="button">Replay the intro</button>
+      <span class="note" id="note">You can also drop an image onto the stage.</span>
+      <p class="credit">The sample photos come from the scikit-image library: the cat and coffee photos are CC0 by Stefan van der Walt and Rachel Michetti, and the astronaut photo is a NASA public-domain image.</p>
+    </div>
+  </main>
+
+  <aside aria-label="Settings">
+    <div class="presets">
+      <h2>Presets</h2>
+      <div id="presets" style="display:contents"></div>
+    </div>
+    <div class="panel-scroll" id="controls"></div>
+    <div class="panel-foot">
+      <button class="btn" id="reset" type="button">Reset to the defaults</button>
+    </div>
+  </aside>
+</div>
+
+<script type="module">
+import { createDitherVeil, DEFAULTS } from './dither-veil.js';
+
+{
+  const $ = id => document.getElementById(id);
+  const STORE = 'dither-veil-playground:v1';
+
+  // Each control maps to one prop of the component. The ranges match the React Bits demo.
+  const GROUPS = [
+    { title: 'Dither', items: [
+      { key: 'pattern', label: 'Pattern', type: 'select', options: [['bayer', 'Bayer'], ['noise', 'Blue noise'], ['atkinson', 'Atkinson'], ['floyd', 'Floyd-Steinberg'], ['lines', 'Lines']],
+        hint: 'The pattern decides how the photo breaks into dots: an ordered grid, blue-noise stipple, error diffusion or diagonal engraving lines.' },
+      { key: 'palette', label: 'Palette', type: 'seg', options: [['duotone', 'Duotone'], ['rgb', 'RGB']],
+        hint: 'Duotone maps brightness between the ink and paper colors, and RGB dithers each color channel separately.' },
+      { key: 'pixelSize', label: 'Pixel size', type: 'range', min: 1, max: 10, step: 1, unit: 'px', hint: 'Each dither cell is this many pixels wide.' },
+      { key: 'levels', label: 'Tone levels', type: 'range', min: 2, max: 6, step: 1, hint: 'Two levels give pure 1-bit dots, and higher values add in-between shades.' },
+      { key: 'contrast', label: 'Contrast', type: 'range', min: 0.5, max: 2, step: 0.05 },
+      { key: 'brightness', label: 'Brightness', type: 'range', min: -0.4, max: 0.4, step: 0.02 },
+      { key: 'fit', label: 'Image fit', type: 'seg', options: [['contain', 'Contain'], ['cover', 'Cover']],
+        hint: 'Contain shows the whole photo on the ink color, and cover crops the photo to fill the stage.' }
+    ]},
+    { title: 'Colors', items: [
+      { key: 'inkColor', label: 'Ink color', type: 'color', hint: 'The ink color paints the darkest tone.' },
+      { key: 'paperColor', label: 'Paper color', type: 'color', hint: 'The paper color paints the lightest tone.' },
+      { key: 'rimColor', label: 'Rim color', type: 'color' },
+      { key: 'rim', label: 'Rim thickness', type: 'range', min: 0, max: 0.6, step: 0.02, hint: 'The rim colors the cells along the dissolving edge of the reveal, and 0 hides it.' }
+    ]},
+    { title: 'Reveal', items: [
+      { key: 'revealRadius', label: 'Reveal radius', type: 'range', min: 40, max: 300, step: 5, unit: 'px' },
+      { key: 'softness', label: 'Edge softness', type: 'range', min: 0, max: 1, step: 0.05, hint: 'Softness sets how much of the reveal edge dissolves through the dither, and 0 gives a hard cut.' },
+      { key: 'linger', label: 'Trail length', type: 'range', min: 0, max: 4, step: 0.1, unit: 's', hint: 'The trail takes this many seconds to knit back into dither, and 0 turns the trail off.' },
+      { key: 'reverse', label: 'Reverse the reveal', type: 'switch', hint: 'The photo starts in full color, and the pointer dithers it.' },
+      { key: 'wander', label: 'Wandering reveal', type: 'switch', hint: 'The reveal drifts on its own while the pointer is away.' },
+      { key: 'clickBurst', label: 'Click ripple', type: 'switch', hint: 'A click sends a ring of color across the photo.' }
+    ]}
+  ];
+
+  const PRESETS = [
+    ['React Bits default', {}],
+    ['Newsprint', { pattern: 'bayer', pixelSize: 3, inkColor: '#1b1b1b', paperColor: '#efe9dc', contrast: 1.35 }],
+    ['Blue-noise stipple', { pattern: 'noise', pixelSize: 2, inkColor: '#0d1b2a', paperColor: '#dfe8f0', contrast: 1.25, softness: 0.8 }],
+    ['Engraving', { pattern: 'lines', pixelSize: 2, inkColor: '#2a1a10', paperColor: '#f1e4cc', contrast: 1.5, brightness: 0.06 }],
+    ['Retro RGB', { pattern: 'bayer', palette: 'rgb', pixelSize: 4, inkColor: '#000000', paperColor: '#ffffff', contrast: 1.2 }],
+    ['Colored rim', { pattern: 'atkinson', rim: 0.3, rimColor: '#39ff88', softness: 0.9, wander: true }],
+    ['Reverse trail', { pattern: 'floyd', reverse: true, linger: 2.5, revealRadius: 140, levels: 3 }]
+  ];
+
+  const load = () => { try { return JSON.parse(localStorage.getItem(STORE) || 'null'); } catch { return null; } };
+  const saved = window.claude?.hot?.data?.settings || load()?.settings;
+  let settings = { ...DEFAULTS, ...(saved || {}) };
+
+  const fmt = (item, v) => item.step && item.step < 1 ? Number(v).toFixed(String(item.step).split('.')[1].length) : String(v);
+
+  // Build the controls from GROUPS.
+  $('controls').innerHTML = GROUPS.map(g => `<section><h2>${g.title}</h2>${g.items.map(i => {
+    const id = 'c-' + i.key;
+    const hint = i.hint ? `<div class="hint">${i.hint}</div>` : '';
+    if (i.type === 'range') return `<div class="row"><label for="${id}">${i.label}</label><span class="val" id="${id}-v"></span><input type="range" id="${id}" min="${i.min}" max="${i.max}" step="${i.step}">${hint}</div>`;
+    if (i.type === 'select') return `<div class="row"><label for="${id}">${i.label}</label><select id="${id}">${i.options.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select>${hint}</div>`;
+    if (i.type === 'seg') return `<div class="row"><label id="${id}-l">${i.label}</label><div class="seg" role="group" aria-labelledby="${id}-l" id="${id}">${i.options.map(([v, l]) => `<button type="button" data-v="${v}">${l}</button>`).join('')}</div>${hint}</div>`;
+    if (i.type === 'color') return `<div class="row"><label for="${id}">${i.label}</label><input type="color" id="${id}">${hint}</div>`;
+    return `<div class="row"><label for="${id}">${i.label}</label><input type="checkbox" class="switch" role="switch" id="${id}">${hint}</div>`;
+  }).join('')}</section>`).join('') + `<section><h2>Code</h2>
+    <div class="code"><pre id="code"></pre><button class="btn" id="copy" type="button">Copy</button></div>
+    <p class="small">The snippet lists only the props you've changed from the defaults. The React Bits CLI adds the component with <code>npx shadcn@latest add https://reactbits.dev/r/DitherVeil-TS-CSS</code>, and the component needs the <code>ogl</code> package.</p></section>`;
+
+  $('presets').innerHTML = PRESETS.map(([name], i) => `<button class="chip" type="button" data-p="${i}" aria-pressed="false">${name}</button>`).join('');
+
+  const items = GROUPS.flatMap(g => g.items);
+
+  const toJsx = () => {
+    const lines = Object.keys(DEFAULTS).filter(k => settings[k] !== DEFAULTS[k]).map(k => {
+      const v = settings[k];
+      return typeof v === 'string' ? `  ${k}="${v}"` : `  ${k}={${v}}`;
+    });
+    return `<DitherVeil\n  src={yourImage}\n${lines.join('\n')}${lines.length ? '\n' : ''}/>`;
+  };
+
+  const markPreset = () => {
+    document.querySelectorAll('[data-p]').forEach(b => {
+      const target = { ...DEFAULTS, ...PRESETS[b.dataset.p][1] };
+      b.setAttribute('aria-pressed', String(Object.keys(DEFAULTS).every(k => target[k] === settings[k])));
+    });
+  };
+
+  const sync = () => {
+    for (const i of items) {
+      const el = $('c-' + i.key), v = settings[i.key];
+      if (i.type === 'range') { el.value = v; $('c-' + i.key + '-v').textContent = fmt(i, v) + (i.unit || ''); }
+      else if (i.type === 'switch') el.checked = v;
+      else if (i.type === 'seg') el.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === v)));
+      else el.value = v;
+    }
+    $('code').textContent = toJsx();
+    markPreset();
+  };
+
+  const save = () => {
+    try { localStorage.setItem(STORE, JSON.stringify({ settings })); } catch {}
+  };
+
+  let veil = null;
+  const update = patch => {
+    settings = { ...settings, ...patch };
+    veil?.set(patch);
+    sync();
+    save();
+  };
+
+  $('controls').addEventListener('input', e => {
+    const key = e.target.id?.replace(/^c-/, '');
+    const item = items.find(i => i.key === key);
+    if (!item) return;
+    const t = e.target;
+    update({ [key]: item.type === 'range' ? Number(t.value) : item.type === 'switch' ? t.checked : t.value });
+  });
+  $('controls').addEventListener('click', e => {
+    const b = e.target.closest('.seg button');
+    if (b) update({ [b.parentElement.id.replace(/^c-/, '')]: b.dataset.v });
+  });
+  $('presets').addEventListener('click', e => {
+    const b = e.target.closest('[data-p]');
+    if (!b) return;
+    update({ ...DEFAULTS, ...PRESETS[b.dataset.p][1] });
+    veil?.restartIntro();
+  });
+  $('reset').addEventListener('click', () => { update({ ...DEFAULTS }); veil?.restartIntro(); });
+  $('replay').addEventListener('click', () => veil?.restartIntro());
+  $('copy').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(toJsx()); $('copy').textContent = 'Copied'; }
+    catch { $('copy').textContent = 'Copy failed'; }
+    setTimeout(() => { $('copy').textContent = 'Copy'; }, 1600);
+  });
+
+  // Images: the sample photos ship beside the page, and uploads become blob URLs.
+  const SAMPLES = [['coffee.png', 'Coffee'], ['chelsea.png', 'Cat'], ['astronaut.png', 'Astronaut']];
+  $('samples').innerHTML = SAMPLES.map(([f, l]) => `<button class="btn" type="button" data-s="${f}" aria-pressed="false">${l}</button>`).join('');
+  const markSample = f => document.querySelectorAll('[data-s]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.s === f)));
+  let objectUrl = null;
+  const swapUrl = url => {
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
+    objectUrl = url.startsWith('blob:') ? url : null;
+    veil?.setSrc(url);
+  };
+  const useFile = file => {
+    if (!file || !file.type.startsWith('image/')) return;
+    swapUrl(URL.createObjectURL(file));
+    markSample(null);
+    $('note').textContent = `The stage shows ${file.name}.`;
+  };
+  const useSample = async f => {
+    markSample(f);
+    $('note').textContent = 'You can also drop an image onto the stage.';
+    try { swapUrl(URL.createObjectURL(await (await fetch('./' + f)).blob())); }
+    catch { swapUrl('./' + f); }
+  };
+  $('samples').addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (b) useSample(b.dataset.s); });
+  $('file').addEventListener('change', e => useFile(e.target.files[0]));
+  const stage = $('stage');
+  stage.addEventListener('dragover', e => { e.preventDefault(); stage.classList.add('drag'); });
+  stage.addEventListener('dragleave', () => stage.classList.remove('drag'));
+  stage.addEventListener('drop', e => { e.preventDefault(); stage.classList.remove('drag'); useFile(e.dataTransfer.files[0]); });
+
+  sync();
+  try {
+    const host = document.createElement('div');
+    host.className = 'dither-veil';
+    stage.appendChild(host);
+    veil = createDitherVeil(host, settings);
+    useSample(SAMPLES[0][0]);
+  } catch (err) {
+    stage.innerHTML = `<div class="error">The browser couldn't start WebGL, so the playground can't draw the effect here.</div>`;
+    console.error(err);
+  }
+
+  window.claude?.hot?.snapshot?.(() => ({ settings }));
+}
+</script>
+</body>
+</html>
