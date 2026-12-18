@@ -363,7 +363,9 @@ const DEFAULTS = {
   rim: 0,
   reverse: false,
   wander: false,
-  clickBurst: true
+  clickBurst: true,
+  // Playground addition: milliseconds of pointer stillness before the reveal fades out. 0 keeps the React Bits behavior.
+  idleFade: 0
 };
 function createDitherVeil(container, options = {}) {
   const { src, ...rest } = options;
@@ -460,7 +462,7 @@ function createDitherVeil(container, options = {}) {
   let trailUntil = 0;
   let presence = 0;
   let drift = 0;
-  const pointer = { x: 0, y: 0, inside: false, fresh: true, placed: false };
+  const pointer = { x: 0, y: 0, inside: false, idle: false, movedAt: 0, fresh: true, placed: false };
   const brush = { x: 0, y: 0, px: 0, py: 0 };
   const bursts = [];
   let resizePending = false;
@@ -558,9 +560,12 @@ function createDitherVeil(container, options = {}) {
     const dt = Math.min(0.05, Math.max(0, (now - last) / 1e3));
     last = now;
     const wanderOn = s.wander && !reducedMotion;
+    // Playground addition: a pointer that hasn't moved for idleFade ms counts as gone, so the halo fades out.
+    pointer.idle = pointer.inside && s.idleFade > 0 && now - pointer.movedAt > s.idleFade;
+    const active = pointer.inside && !pointer.idle;
     let targetX = pointer.x;
     let targetY = pointer.y;
-    if (!pointer.inside && wanderOn) {
+    if (!active && wanderOn) {
       drift = Math.min(1, drift + dt / 1.2);
       const [wx, wy] = wanderAt(now / 1e3, width, height);
       const k = drift * drift * (3 - 2 * drift);
@@ -569,7 +574,7 @@ function createDitherVeil(container, options = {}) {
     } else {
       drift = 0;
     }
-    presence += ((pointer.inside || wanderOn ? 1 : 0) - presence) * (1 - Math.exp(-dt / 0.16));
+    presence += ((active || wanderOn ? 1 : 0) - presence) * (1 - Math.exp(-dt / 0.16));
     if (pointer.fresh) {
       brush.x = brush.px = targetX;
       brush.y = brush.py = targetY;
@@ -652,7 +657,7 @@ function createDitherVeil(container, options = {}) {
     const intro = image ? Math.min(1, (now - introStart) / INTRO_MS) : 0;
     viewUniforms.uIntro.value = 1 - Math.pow(1 - intro, 2);
     renderer.render({ scene: viewMesh });
-    const busy = pointer.inside || wanderOn || presence > 2e-3 || bursts.length > 0 || now < trailUntil || image && intro < 1;
+    const busy = active || wanderOn || presence > 2e-3 || bursts.length > 0 || now < trailUntil || image && intro < 1;
     if (busy && visible) raf = requestAnimationFrame(frame);
   };
   const wake = () => {
@@ -692,8 +697,10 @@ function createDitherVeil(container, options = {}) {
   };
   const onMove = (e) => {
     locate(e);
-    if (!pointer.inside) {
+    pointer.movedAt = performance.now();
+    if (!pointer.inside || pointer.idle) {
       pointer.inside = true;
+      pointer.idle = false;
       pointer.fresh = true;
     }
     wake();

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Dither Veil playground</title>
-<meta name="claude:search" content="An interactive playground for the Dither Veil effect, a WebGL shader that dithers a photo into ink and paper dots and reveals the full-color image under the pointer, or in the reverse mode starts in full color and dithers under the pointer. A person moves the pointer over the stage, clicks to send a color ripple, and tunes the pattern, palette, pixel size, colors and reveal trail with sliders and presets. It looks like a dark stage beside a settings panel and copies the matching React props as JSX.">
+<meta name="claude:search" content="An interactive playground for the Dither Veil effect, a WebGL shader that dithers a photo into ink and paper dots and reveals the full-color image under the pointer, or in the reverse mode starts in full color and dithers under the pointer. A person moves the pointer over the stage, clicks to send a color ripple, and tunes the pattern, palette, pixel size, colors, reveal trail and idle fade with sliders, built-in presets and presets they save. It looks like a dark stage beside a settings panel and copies the matching React props as JSX.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
@@ -43,6 +43,17 @@ aside{display:flex;flex-direction:column;background:var(--panel);border-inline-s
 .panel-scroll{overflow-y:auto;flex:1;padding:8px 20px 24px}
 .presets{display:flex;flex-wrap:wrap;gap:6px;padding:18px 20px 14px;border-bottom:1px solid var(--line)}
 .presets h2{width:100%;margin-bottom:4px}
+.chip-group{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden}
+.chip-group .chip{border:0;border-radius:0}
+.chip-group .x{min-height:34px;width:34px;border:0;border-inline-start:1px solid var(--line);background:transparent;color:var(--soft);cursor:pointer;font-size:16px}
+.chip-group .x:hover{color:var(--ink)}
+.chip.save{border-style:dashed;color:var(--accent-ink)}
+.save-row{width:100%;display:flex;gap:6px;margin-top:2px}
+.save-row[hidden]{display:none}
+.save-row input{flex:1;min-height:40px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font-size:16px}
+.saved-note{width:100%;margin:2px 0 0;color:var(--soft);font-size:13px}
+.saved-note:empty{display:none}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .mode{padding:18px 20px 16px;border-bottom:1px solid var(--line)}
 .mode .row{padding:0}
 .mode .seg{grid-column:1/-1;display:flex;margin-top:8px}
@@ -111,6 +122,14 @@ section h2{margin-bottom:10px}
     <div class="presets">
       <h2>Presets</h2>
       <div id="presets" style="display:contents"></div>
+      <button class="chip save" id="save-open" type="button">Save the current settings</button>
+      <form class="save-row" id="save-form" hidden>
+        <label class="sr" for="preset-name">Preset name</label>
+        <input id="preset-name" maxlength="40" placeholder="Preset name" autocomplete="off" required>
+        <button class="chip" type="submit">Save</button>
+        <button class="chip" id="save-cancel" type="button">Cancel</button>
+      </form>
+      <p class="saved-note" id="save-status" role="status"></p>
     </div>
     <div class="panel-scroll" id="controls"></div>
     <div class="panel-foot">
@@ -120,11 +139,15 @@ section h2{margin-bottom:10px}
 </div>
 
 <script type="module">
-import { createDitherVeil, DEFAULTS } from './dither-veil.js';
+import { createDitherVeil, DEFAULTS as STOCK } from './dither-veil.js';
 
 {
   const $ = id => document.getElementById(id);
   const STORE = 'dither-veil-playground:v1';
+  const PRESET_STORE = 'dither-veil-playground:presets';
+  // The playground starts from the React Bits defaults plus an 800ms idle fade.
+  const DEFAULTS = { ...STOCK, idleFade: 800 };
+  const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   // Each control maps to one prop of the component. The ranges match the React Bits demo.
   const GROUPS = [
@@ -150,6 +173,7 @@ import { createDitherVeil, DEFAULTS } from './dither-veil.js';
       { key: 'revealRadius', label: 'Reveal radius', type: 'range', min: 40, max: 300, step: 5, unit: 'px' },
       { key: 'softness', label: 'Edge softness', type: 'range', min: 0, max: 1, step: 0.05, hint: 'Softness sets how much of the reveal edge dissolves through the dither, and 0 gives a hard cut.' },
       { key: 'linger', label: 'Trail length', type: 'range', min: 0, max: 4, step: 0.1, unit: 's', hint: 'The trail takes this many seconds to knit back into dither, and 0 turns the trail off.' },
+      { key: 'idleFade', label: 'Idle fade delay', type: 'range', min: 0, max: 3000, step: 100, unit: 'ms', hint: 'The reveal fades out once the pointer stays still for this long, and 0 keeps the halo around a still pointer.' },
       { key: 'wander', label: 'Wandering reveal', type: 'switch', hint: 'The reveal drifts on its own while the pointer is away.' },
       { key: 'clickBurst', label: 'Click ripple', type: 'switch', hint: 'A click sends a ring of color across the photo.' }
     ]}
@@ -188,14 +212,22 @@ import { createDitherVeil, DEFAULTS } from './dither-veil.js';
   $('mode').innerHTML = row(MODE).replace('<label', '<h2').replace('</label>', '</h2>');
   $('controls').innerHTML = GROUPS.map(g => `<section><h2>${g.title}</h2>${g.items.map(row).join('')}</section>`).join('') + `<section><h2>Code</h2>
     <div class="code"><pre id="code"></pre><button class="btn" id="copy" type="button">Copy</button></div>
-    <p class="small">The snippet lists only the props you've changed from the defaults. The React Bits CLI adds the component with <code>npx shadcn@latest add https://reactbits.dev/r/DitherVeil-TS-CSS</code>, and the component needs the <code>ogl</code> package.</p></section>`;
+    <p class="small">The snippet lists only the props you've changed from the defaults. The React Bits CLI adds the component with <code>npx shadcn@latest add https://reactbits.dev/r/DitherVeil-TS-CSS</code>, and the component needs the <code>ogl</code> package. The <code>idleFade</code> prop comes from this playground's version of the component, and the React Bits version doesn't have it.</p></section>`;
 
-  $('presets').innerHTML = PRESETS.map(([name], i) => `<button class="chip" type="button" data-p="${i}" aria-pressed="false">${name}</button>`).join('');
+  // Saved presets live in this browser's localStorage as [{ name, settings }].
+  let custom = [];
+  try { custom = JSON.parse(localStorage.getItem(PRESET_STORE) || '[]').filter(c => c && c.name && c.settings); } catch {}
+  const storePresets = () => { try { localStorage.setItem(PRESET_STORE, JSON.stringify(custom)); } catch {} };
+  const renderPresets = () => {
+    $('presets').innerHTML = PRESETS.map(([name], i) => `<button class="chip" type="button" data-p="${i}" aria-pressed="false">${name}</button>`).join('')
+      + custom.map((c, i) => `<span class="chip-group"><button class="chip" type="button" data-c="${i}" aria-pressed="false">${esc(c.name)}</button><button class="x" type="button" data-x="${i}" aria-label="Delete the ${esc(c.name)} preset" title="Delete the preset">&times;</button></span>`).join('');
+  };
+  renderPresets();
 
   const items = [MODE, ...GROUPS.flatMap(g => g.items)];
 
   const toJsx = () => {
-    const lines = Object.keys(DEFAULTS).filter(k => settings[k] !== DEFAULTS[k]).map(k => {
+    const lines = Object.keys(DEFAULTS).filter(k => settings[k] !== STOCK[k]).map(k => {
       const v = settings[k];
       return typeof v === 'string' ? `  ${k}="${v}"` : `  ${k}={${v}}`;
     });
@@ -203,8 +235,8 @@ import { createDitherVeil, DEFAULTS } from './dither-veil.js';
   };
 
   const markPreset = () => {
-    document.querySelectorAll('[data-p]').forEach(b => {
-      const target = { ...DEFAULTS, ...PRESETS[b.dataset.p][1] };
+    document.querySelectorAll('[data-p],[data-c]').forEach(b => {
+      const target = { ...DEFAULTS, ...(b.dataset.p ? PRESETS[b.dataset.p][1] : custom[b.dataset.c].settings) };
       b.setAttribute('aria-pressed', String(Object.keys(DEFAULTS).every(k => target[k] === settings[k])));
     });
   };
@@ -250,10 +282,39 @@ import { createDitherVeil, DEFAULTS } from './dither-veil.js';
   $('controls').addEventListener('click', onSeg);
   $('mode').addEventListener('click', onSeg);
   $('presets').addEventListener('click', e => {
-    const b = e.target.closest('[data-p]');
+    const x = e.target.closest('[data-x]');
+    if (x) {
+      custom.splice(Number(x.dataset.x), 1);
+      storePresets();
+      renderPresets();
+      markPreset();
+      return;
+    }
+    const b = e.target.closest('[data-p],[data-c]');
     if (!b) return;
-    update({ ...DEFAULTS, ...PRESETS[b.dataset.p][1] });
+    update({ ...DEFAULTS, ...(b.dataset.p ? PRESETS[b.dataset.p][1] : custom[b.dataset.c].settings) });
     veil?.restartIntro();
+  });
+  const showSave = open => {
+    $('save-form').hidden = !open;
+    $('save-open').hidden = open;
+    if (open) { $('preset-name').value = ''; $('preset-name').focus(); }
+    else $('save-open').focus();
+  };
+  $('save-open').addEventListener('click', () => showSave(true));
+  $('save-cancel').addEventListener('click', () => showSave(false));
+  $('save-form').addEventListener('submit', e => {
+    e.preventDefault();
+    const name = $('preset-name').value.trim();
+    if (!name) return;
+    const at = custom.findIndex(c => c.name.toLowerCase() === name.toLowerCase());
+    const entry = { name, settings: { ...settings } };
+    if (at >= 0) custom[at] = entry; else custom.push(entry);
+    storePresets();
+    renderPresets();
+    markPreset();
+    showSave(false);
+    $('save-status').textContent = at >= 0 ? `The ${name} preset now holds the current settings.` : `The playground saved the ${name} preset in this browser.`;
   });
   $('reset').addEventListener('click', () => { update({ ...DEFAULTS }); veil?.restartIntro(); });
   $('replay').addEventListener('click', () => veil?.restartIntro());
