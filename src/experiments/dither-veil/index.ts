@@ -1,17 +1,24 @@
-// The Dither Veil experiment: the laptop photo, dithered into ink and paper dots, with the
-// full-color photo showing through around the pointer.
+// The Dither Veil experiment: the laptop photo in full color, which the pointer dithers into
+// colored dots wherever it moves.
 import { createDitherVeil, type DitherVeilSettings } from "./dither-veil.js";
 import laptop from "./laptop.webp";
 
 /**
- * Settings for the live module. Any prop from the playground's Copy snippet can go here,
- * and anything left out keeps the React Bits default.
+ * Settings for the live module, from the playground's preset "01". Any prop from the
+ * playground's Copy snippet can go here, and anything left out keeps the React Bits default.
+ * fit is "cover" so that no sliver of ink shows where the photo's ratio differs from 16:9.
  */
 export const SETTINGS: Partial<DitherVeilSettings> = {
   fit: "cover",
-  idleFade: true,
-  idleDelay: 800,
-  idleFadeTime: 0.3,
+  pattern: "atkinson",
+  levels: 6,
+  palette: "rgb",
+  contrast: 0.95,
+  brightness: 0.02,
+  revealRadius: 130,
+  linger: 0.6,
+  reverse: true,
+  clickBurst: false,
 };
 
 /** Draws the effect into the container. The container keeps its fallback photo if WebGL can't start. */
