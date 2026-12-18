@@ -389,11 +389,13 @@ import { createDitherVeil, DEFAULTS as STOCK } from './dither-veil.js';
 
   // Images: the sample photos ship beside the page, and uploads become blob URLs.
   const SAMPLES = [['coffee.png', 'Coffee'], ['chelsea.png', 'Cat'], ['astronaut.png', 'Astronaut'], ['laptop.webp', 'Laptop']];
+  // The stage opens on the laptop photo.
+  const FIRST = 'laptop.webp';
   $('samples').innerHTML = SAMPLES.map(([f, l]) => `<button class="btn" type="button" data-s="${f}" aria-pressed="false">${l}</button>`).join('');
   const markSample = f => document.querySelectorAll('[data-s]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.s === f)));
   let objectUrl = null;
   // current describes the image on the stage, so a saved preset can keep it.
-  let current = { kind: 'sample', file: SAMPLES[0][0] };
+  let current = { kind: 'sample', file: FIRST };
   const swapUrl = url => {
     if (objectUrl) URL.revokeObjectURL(objectUrl);
     objectUrl = url.startsWith('blob:') ? url : null;
@@ -435,7 +437,7 @@ import { createDitherVeil, DEFAULTS as STOCK } from './dither-veil.js';
     host.className = 'dither-veil';
     stage.appendChild(host);
     veil = createDitherVeil(host, settings);
-    useSample(SAMPLES[0][0]);
+    useSample(FIRST);
   } catch (err) {
     stage.innerHTML = `<div class="error">The browser couldn't start WebGL, so the playground can't draw the effect here.</div>`;
     console.error(err);
