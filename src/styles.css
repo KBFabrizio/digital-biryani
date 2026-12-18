@@ -259,8 +259,13 @@ body {
   white-space: nowrap;
 }
 
-/* Dither Veil. The script draws the effect into the frame and removes the fallback photo. */
+/* Dither Veil. The script draws the effect into the frame and removes the fallback photo.
+   The frame sits 2 columns in from each side of a 12-column grid across the study frame's
+   width, so it spans the middle 8 columns and leaves room to move the pointer off it. */
 .veil-frame {
+  --grid-columns: 12;
+  --inset-columns: 2;
+  width: calc(min(100%, calc((100dvh - 2 * var(--gutter)) * 16 / 9)) * (var(--grid-columns) - 2 * var(--inset-columns)) / var(--grid-columns));
   background: var(--veil-ink);
   touch-action: pan-y;
 }
