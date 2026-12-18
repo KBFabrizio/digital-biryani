@@ -9,18 +9,8 @@
   --photo-fallback: #3d4150;
   --font-body: "Helvetica Neue", Helvetica, Arial, sans-serif;
   --gutter: 16px;
-  /* Height of the nav bar above each experiment. */
-  --top: 48px;
   --veil-ink: #120f17;
   color-scheme: light;
-  /* Nav links glide to an experiment instead of jumping. */
-  scroll-behavior: smooth;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  :root {
-    scroll-behavior: auto;
-  }
 }
 
 *,
@@ -36,60 +26,21 @@ body {
   font-family: var(--font-body);
 }
 
-/* The nav bar stays at the top of the window, and each link jumps to an experiment's anchor. */
-.site-nav {
-  position: fixed;
-  inset: 0 0 auto;
-  z-index: 10;
-  display: flex;
-  align-items: center;
-  gap: 20px;
-  height: var(--top);
-  padding-left: max(var(--gutter), env(safe-area-inset-left, 0px));
-  padding-right: max(var(--gutter), env(safe-area-inset-right, 0px));
-  background: var(--surround);
-  font-size: 13px;
-  white-space: nowrap;
-  overflow-x: auto;
-}
-
-.site-name {
-  font-weight: 700;
-}
-
-.site-nav a {
-  color: var(--ink-soft);
-  text-decoration: none;
-  text-underline-offset: 4px;
-}
-
-.site-nav a:hover,
-.site-nav a[aria-current="true"] {
-  color: var(--ink);
-  text-decoration: underline;
-}
-
-.site-nav a:focus-visible {
-  outline: 2px solid var(--ink);
-  outline-offset: 4px;
-}
-
-/* Each experiment fills the window below the nav bar and centers its frame. */
+/* Each study fills the window and centers its frame, and the studies stack into one long page. */
 .experiment {
   display: flex;
   align-items: center;
   justify-content: center;
   min-height: 100dvh;
-  padding-top: var(--top);
-  padding-bottom: var(--gutter);
+  padding-block: var(--gutter);
   padding-left: max(var(--gutter), env(safe-area-inset-left, 0px));
   padding-right: max(var(--gutter), env(safe-area-inset-right, 0px));
 }
 
-/* Every frame keeps a 16:9 ratio and fits inside the window below the nav bar. */
+/* Every frame keeps a 16:9 ratio and fits inside the window on both axes. */
 .frame {
   position: relative;
-  width: min(100%, calc((100dvh - var(--top) - var(--gutter)) * 16 / 9));
+  width: min(100%, calc((100dvh - 2 * var(--gutter)) * 16 / 9));
   aspect-ratio: 16 / 9;
   overflow: hidden;
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.08), 0 12px 40px rgb(0 0 0 / 0.12);

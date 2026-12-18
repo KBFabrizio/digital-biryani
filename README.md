@@ -1,6 +1,6 @@
 # Experiments
 
-A full-page scroll of design experiments. Each experiment fills the window and has its own anchor, so a link such as `/#dither-veil` opens on that experiment. The address bar's anchor follows the experiment on screen, and the nav bar at the top links to each one.
+One long scrolling page of design studies, stacked one below the next. Each study fills the window and has its own anchor, so a link such as `/#dither-veil` opens on that study. The address bar's anchor follows the study on screen, so a URL copied from the address bar opens where the viewer was.
 
 The page is built with Vite and TypeScript and has no UI framework. Vercel detects the Vite setup, so it runs `npm run build` and serves `dist/` with no extra configuration.
 
@@ -12,9 +12,8 @@ The page is built with Vite and TypeScript and has no UI framework. Vercel detec
 ## Adding an experiment
 
 1. Put the experiment's code and assets in a new folder under `src/experiments/`, with an `index.ts` that exports a mount function.
-2. Add a `<section class="experiment" id="your-anchor" aria-label="Experiment name">` to `index.html`, and give its frame the `frame` class so it keeps the 16:9 size of the others.
-3. Add a link to `#your-anchor` in the `site-nav` bar in `index.html`.
-4. Call the mount function from `src/main.ts`.
+2. Add a `<section class="experiment" id="your-anchor" aria-label="Experiment name">` below the last study in `index.html`, and give its frame the `frame` class so it keeps the 16:9 size of the others.
+3. Call the mount function from `src/main.ts`.
 
 ## Commands
 
@@ -32,7 +31,7 @@ The page is built with Vite and TypeScript and has no UI framework. Vercel detec
 - One empty frame of room sits above the first line and one below the last line. `src/main.ts` opens the page scrolled past the top room, and on resize it scales the scroll position with the frame width so the reader stays at the same spot in the text.
 - `src/smooth-scroll.ts` handles eased scrolling for the article text. The wheel handler moves a target scroll position, and a critically damped spring moves the real scroll position toward it. Wheel events less than 40ms apart use a spring frequency of 26, and separate wheel clicks use 9. Scrollbar drags, arrow keys and touch scrolling stay native, and viewers who've turned on reduced motion get standard scrolling.
 - With `handOffAtEnds` on, the wheel scrolls the page once the article text sits at BEGIN or END and the spring has stopped. The scroller's `overscroll-behavior-y` is `auto` so that touch scrolling also carries on to the page.
-- `src/sections.ts` keeps the address bar's anchor and the nav bar's current link in step with the experiment that's at least 60% on screen. A bare URL stays bare while the viewer is on the first experiment.
+- `src/sections.ts` keeps the address bar's anchor in step with the study that's at least 60% on screen. A bare URL stays bare while the viewer is on the first study.
 - `src/experiments/dither-veil/dither-veil.js` is the same file as `dither-veil-playground/dither-veil.js` except for where it loads ogl from, so a change to the effect belongs in both copies.
 - `src/share.ts` runs the share buttons. "Copy link" copies the page URL, "Share by email" opens an email draft, and "Save article" dispatches an `article:save` event that the host site needs to handle.
 

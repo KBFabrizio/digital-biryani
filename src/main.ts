@@ -55,4 +55,4 @@ initShare(meta);
 
 mountDitherVeil(byId("veil"));
 
-initSections([...document.querySelectorAll<HTMLElement>(".experiment")], byId("site-nav"));
+initSections([...document.querySelectorAll<HTMLElement>(".experiment")]);
